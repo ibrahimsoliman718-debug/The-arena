@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<title>SHADOW BREAKER</title>
+
+<style>
+
+*{box-sizing:border-box}
+
+body{
+
+ margin:0;background:#050713;color:white;
+
+ font-family:Arial,sans-serif;overflow:hidden;
+
+ touch-action:none;
+
+}
+
+canvas{display:block;width:100vw;height:100dvh;background:#080d1b}
+
+#hud{
+
+ position:absolute;top:12px;left:12px;right:12px;
+
+ display:flex;justify-content:space-between;gap:6px;
+
+ pointer-events:none;flex-wrap:wrap;
+
+}
+
+.stat{
+
+ background:#101a30dd;border:1px solid #24baff;
+
+ border-radius:9px;padding:7px 11px;
+
+ font-size:12px;font-weight:bold;
+
+}
+
+.stat span{display:block;color:#36dfff;font-size:18px}
+
+#health{
+
+ position:absolute;top:68px;left:12px;width:180px;
+
+ height:12px;background:#333;border-radius:10px;overflow:hidden;
+
+}
+
+#healthbar{height:100%;width:100%;background:#36e879}
+
+#overlay{
+
+ position:absolute;inset:0;background:#050713eF;
+
+ display:flex;align-items:center;justify-content:center;
+
+ text-align:center;padding:20px;
+
+}
+
+.panel{max-width:520px}
+
+h1{
+
+ font-size:clamp(38px,9vw,72px);margin:0;
+
+ color:#30dfff;text-shadow:0 0 25px #008cff;
+
+}
+
+h2{letter-spacing:5px;color:#fff}
+
+p{color:#b8c8e7;line-height:1.6}
+
+button{
+
+ border:1px solid #42dfff;background:#102c4c;color:white;
+
+ border-radius:14px;padding:15px 20px;font-weight:bold;
+
+ font-size:15px;touch-action:none;
+
+}
+
+#start{background:#087fd1;font-size:19px;margin-top:15px}
+
+#controls{
+
+ position:absolute;bottom:18px;left:15px;right:15px;
+
+ display:flex;justify-content:space-between;align-items:end;
+
+ pointer-events:none;
+
+}
+
+#stick{
+
+ width:125px;height:125px;border:2px solid #50cfff88;
+
+ border-radius:50%;background:#102d5077;
+
+ position:relative;pointer-events:auto;touch-action:none;
+
+}
+
+#knob{
+
+ width:48px;height:48px;border-radius:50%;
+
+ background:#42cfffcc;position:absolute;
+
+ left:36px;top:36px;box-shadow:0 0 15px #28bfff;
+
+}
+
+.actions{display:flex;gap:9px;align-items:end;pointer-events:auto}
+
+.actions button{width:65px;height:65px;padding:3px;border-radius:50%;font-size:11px}
+
+#attack{background:#a42c36}
+
+#dash{background:#155ca9}
+
+#blast{background:#7134ae}
+
+#message{
+
+ position:absolute;top:95px;left:50%;transform:translateX(-50%);
+
+ font-size:24px;font-weight:bold;color:#ffe66d;
+
+ text-shadow:0 0 15px orange;pointer-events:none;
+
+}
+
+@media(min-width:850px){
+
+ #stick{width:110px;height:110px}
+
+ .actions button{width:75px;height:75px}
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+
+ <div class="stat">SCORE<span id="score">0</span></div>
+
+ <div class="stat">WAVE<span id="wave">1</span></div>
+
+ <div class="stat">LEVEL<span id="level">1</span></div>
+
+ <div class="stat">KILLS<span id="kills">0</span></div>
+
+</div>
+
+<div id="health"><div id="healthbar"></div></div>
+
+<div id="message"></div>
+
+<div id="controls">
+
+ <div id="stick"><div id="knob"></div></div>
+
+ <div class="actions">
+
+  <button id="attack">⚔️<br>ATTACK</button>
+
+  <button id="dash">💨<br>DASH</button>
+
+  <button id="blast">💥<br>BLAST</button>
+
+ </div>
+
+</div>
+
+<div id="overlay">
+
+ <div class="panel">
+
+  <h1>SHADOW</h1>
+
+  <h2>BREAKER</h2>
+
+  <p>A NEW ARCADE EXPERIENCE</p>
+
+  <p>Enter the lost arena. Fight the shadow army. Build your power. Defeat the Overlord.</p>
+
+  <p>📱 Move with joystick. Attack, dash and blast using the buttons.</p>
+
+  <p>💻 WASD to move. Mouse to aim. Click to attack. Shift to dash. E for blast.</p>
+
+  <button id="start">ENTER THE ARENA</button>
+
+ </div>
+
+</div>
+
+<script>
+
+const canvas=document.getElementById("game");
+
+const ctx=canvas.getContext("2d");
+
+let W,H;
+
+function resize(){
+
+ W=canvas.width=innerWidth*devicePixelRatio;
+
+ H=canvas.height=innerHeight*devicePixelRatio;
+
+}
+
+resize();
+
+addEventListener("resize",resize);
+
+const $=id=>document.getElementById(id);
+
+let running=false,score=0,kills=0,wave=1,level=1;
+
+let enemies=[],particles=[],keys={};
+
+let joystick={x:0,y:0};
+
+let mouse={x:0,y:0};
+
+let lastTime=0,spawnTimer=0,attackTimer=0;
+
+let blastCooldown=0,dashCooldown=0;
+
+let shake=0;
+
+let boss=null;
+
+const player={
+
+ x:0,y:0,r:17,hp:100,maxHp:100,
+
+ speed:3.5,angle:0,dashTime:0,invincible:0
+
+};
+
+function reset(){
+
+ player.x=W/2;player.y=H/2;
+
+ player.hp=100;player.maxHp=100;
+
+ score=0;kills=0;wave=1;level=1;
+
+ enemies=[];particles=[];boss=null;
+
+ spawnTimer=0;
+
+ updateHUD();
+
+}
+
+function updateHUD(){
+
+ $("score").textContent=score;
+
+ $("wave").textContent=wave;
+
+ $("level").textContent=level;
+
+ $("kills").textContent=kills;
+
+ $("healthbar").style.width=
+
+ (player.hp/player.maxHp*100)+"%";
+
+}
+
+function say(t){
+
+ $("message").textContent=t;
+
+ setTimeout(()=>{$("message").textContent=""},1200);
+
+}
+
+function spawnEnemy(){
+
+ let side=Math.floor(Math.random()*4);
+
+ let x=side===0?0:side===1?W:Math.random()*W;
+
+ let y=side===2?0:side===3?H:Math.random()*H;
+
+ let big=wave%5===0&& !boss;
+
+ let e={
+
+ x,y,r:big?38:15,
+
+ hp:big?25+wave*8:3+wave,
+
+ speed:big?0.8:1+Math.random().6+wave.04,
+
+ boss:big,
+
+ damage:big?18:8
+
+ };
+
+ enemies.push(e);
+
+ if(big){boss=e;say("THE OVERLORD HAS ARRIVED!")}
+
+}
+
+function particle(x,y,color){
+
+ for(let i=0;i<8;i++){
+
+ particles.push({
+
+ x,y,
+
+ vx:(Math.random()-.5)*7,
+
+ vy:(Math.random()-.5)*7,
+
+ life:30,color
+
+ });
+
+ }
+
+}
+
+function movePlayer(dt){
+
+ let dx=joystick.x;
+
+ let dy=joystick.y;
+
+ if(keys.w||keys.ArrowUp)dy=-1;
+
+ if(keys.s||keys.ArrowDown)dy=1;
+
+ if(keys.a||keys.ArrowLeft)dx=-1;
+
+ if(keys.d||keys.ArrowRight)dx=1;
+
+ if(Math.hypot(dx,dy)>1){
+
+ let len=Math.hypot(dx,dy);dx/=len;dy/=len;
+
+ }
+
+ player.angle=Math.atan2(mouse.y-player.y,mouse.x-player.x);
+
+ let speed=player.speed;
+
+ if(player.dashTime>0){
+
+ speed=12;player.dashTime-=dt;
+
+ }
+
+ player.x+=dx*speed*dt;
+
+ player.y+=dy*speed*dt;
+
+ player.x=Math.max(player.r,Math.min(W-player.r,player.x));
+
+ player.y=Math.max(player.r,Math.min(H-player.r,player.y));
+
+ if(player.invincible>0)player.invincible-=dt;
+
+}
+
+function attack(){
+
+ if(!running||attackTimer>0)return;
+
+ attackTimer=14;
+
+ let hit=false;
+
+ for(let i=enemies.length-1;i>=0;i--){
+
+ let e=enemies[i];
+
+ let dx=e.x-player.x,dy=e.y-player.y;
+
+ let dist=Math.hypot(dx,dy);
+
+ let angle=Math.atan2(dy,dx);
+
+ let difference=Math.atan2(
+
+ Math.sin(angle-player.angle),
+
+ Math.cos(angle-player.angle)
+
+ );
+
+ if(dist<105&&Math.abs(difference)<1.25){
+
+ e.hp-=e.boss?2:4;
+
+ particle(e.x,e.y,"#ff4b6b");
+
+ hit=true;
+
+ if(e.hp<=0){
+
+ enemies.splice(i,1);
+
+ if(e===boss)boss=null;
+
+ score+=e.boss?500:100;
+
+ kills++;
+
+ if(kills%10===0){level++;player.maxHp+=10;player.hp=Math.min(player.maxHp,player.hp+20);say("LEVEL UP!")}
+
+ }
+
+ }
+
+ }
+
+ if(hit)shake=5;
+
+ updateHUD();
+
+}
+
+function blast(){
+
+ if(!running||blastCooldown>0)return;
+
+ blastCooldown=260;
+
+ particle(player.x,player.y,"#a34cff");
+
+ shake=12;
+
+ for(let i=enemies.length-1;i>=0;i--){
+
+ let e=enemies[i];
+
+ if(Math.hypot(e.x-player.x,e.y-player.y)<210){
+
+ e.hp-=e.boss?8:100;
+
+ particle(e.x,e.y,"#b94bff");
+
+ if(e.hp<=0){
+
+ enemies.splice(i,1);
+
+ if(e===boss)boss=null;
+
+ score+=e.boss?500:100;kills++;
+
+ }
+
+ }
+
+ }
+
+ updateHUD();
+
+}
+
+function dash(){
+
+ if(!running||dashCooldown>0)return;
+
+ dashCooldown=110;
+
+ player.dashTime=12;
+
+ player.invincible=15;
+
+ particle(player.x,player.y,"#39caff");
+
+}
+
+function updateEnemies(dt){
+
+ for(let e of enemies){
+
+ let dx=player.x-e.x,dy=player.y-e.y;
+
+ let d=Math.hypot(dx,dy)||1;
+
+ e.x+=dx/d*e.speed*dt;
+
+ e.y+=dy/d*e.speed*dt;
+
+ if(d<player.r+e.r&&!player.invincible){
+
+ player.hp-=e.damage*.018*dt;
+
+ shake=2;
+
+ }
+
+ }
+
+ if(player.hp<=0){
+
+ player.hp=0;gameOver();
+
+ }
+
+}
+
+function updateParticles(dt){
+
+ particles=particles.filter(p=>p.life>0);
+
+ for(let p of particles){
+
+ p.x+=p.vx*dt;
+
+ p.y+=p.vy*dt;
+
+ p.life-=dt;
+
+ }
+
+}
+
+function drawArena(){
+
+ ctx.fillStyle="#080d1b";
+
+ ctx.fillRect(0,0,W,H);
+
+ let size=55*devicePixelRatio;
+
+ ctx.strokeStyle="#182c47";
+
+ ctx.lineWidth=1;
+
+ for(let x=0;x<W;x+=size){
+
+ ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+
+ }
+
+ for(let y=0;y<H;y+=size){
+
+ ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+
+ }
+
+ ctx.strokeStyle="#1c5b7a";
+
+ ctx.lineWidth=4;
+
+ ctx.strokeRect(20,20,W-40,H-40);
+
+}
+
+function drawPlayer(){
+
+ ctx.save();
+
+ ctx.translate(player.x,player.y);
+
+ ctx.shadowBlur=25;
+
+ ctx.shadowColor="#28cfff";
+
+ ctx.fillStyle="#1ab9ef";
+
+ ctx.beginPath();ctx.arc(0,0,player.r,0,Math.PI*2);ctx.fill();
+
+ ctx.shadowBlur=0;
+
+ ctx.fillStyle="#e6faff";
+
+ ctx.beginPath();ctx.arc(0,0,7,0,Math.PI*2);ctx.fill();
+
+ ctx.rotate(player.angle);
+
+ ctx.fillStyle="#53eaff";
+
+ ctx.fillRect(7,-5,22,10);
+
+ ctx.restore();
+
+}
+
+function drawEnemies(){
+
+ for(let e of enemies){
+
+ ctx.save();
+
+ ctx.translate(e.x,e.y);
+
+ ctx.shadowBlur=20;
+
+ ctx.shadowColor=e.boss?"#ff174f":"#a000ff";
+
+ ctx.fillStyle=e.boss?"#bd143e":"#501078";
+
+ ctx.beginPath();ctx.arc(0,0,e.r,0,Math.PI*2);ctx.fill();
+
+ ctx.shadowBlur=0;
+
+ ctx.fillStyle="#ff405e";
+
+ ctx.beginPath();ctx.arc(-5,-3,3,0,Math.PI*2);ctx.fill();
+
+ ctx.beginPath();ctx.arc(5,-3,3,0,Math.PI*2);ctx.fill();
+
+ ctx.fillStyle="#333";
+
+ ctx.fillRect(-e.r,-e.r-12,e.r*2,5);
+
+ ctx.fillStyle="#ff3155";
+
+ ctx.fillRect(-e.r,-e.r-12,e.r*2*Math.max(0,e.hp/(e.boss?25+wave*8:3+wave)),5);
+
+ ctx.restore();
+
+ }
+
+}
+
+function drawParticles(){
+
+ for(let p of particles){
+
+ ctx.globalAlpha=Math.max(0,p.life/30);
+
+ ctx.fillStyle=p.color;
+
+ ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();
+
+ }
+
+ ctx.globalAlpha=1;
+
+}
+
+function gameOver(){
+
+ running=false;
+
+ $("overlay").style.display="flex";
+
+ $("overlay").innerHTML=`
+
+ <div class="panel">
+
+ <h1>DEFEATED</h1>
+
+ <h2>GAME OVER</h2>
+
+ <p>Score: ${score} | Kills: ${kills}</p>
+
+ <p>You reached wave ${wave}.</p>
+
+ <button id="start">PLAY AGAIN</button>
+
+ </div>`;
+
+ $("start").onclick=startGame;
+
+}
+
+function update(t){
+
+ if(!running)return;
+
+ let dt=Math.min((t-lastTime)/16.67,2)||1;
+
+ lastTime=t;
+
+ attackTimer=Math.max(0,attackTimer-dt);
+
+ blastCooldown=Math.max(0,blastCooldown-dt);
+
+ dashCooldown=Math.max(0,dashCooldown-dt);
+
+ movePlayer(dt);
+
+ updateEnemies(dt);
+
+ updateParticles(dt);
+
+ spawnTimer+=dt;
+
+ if(spawnTimer>Math.max(25,100-wave*5)){
+
+ spawnTimer=0;
+
+ spawnEnemy();
+
+ }
+
+ if(enemies.length===0&&kills>0&&kills%5===0){
+
+ wave++;
+
+ say("WAVE "+wave+"!");
+
+ updateHUD();
+
+ }
+
+ if(shake>0)shake*=.85;
+
+ updateHUD();
+
+ draw();
+
+ requestAnimationFrame(update);
+
+}
+
+function draw(){
+
+ ctx.save();
+
+ if(shake>1){
+
+ ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+
+ }
+
+ drawArena();
+
+ drawParticles();
+
+ drawEnemies();
+
+ drawPlayer();
+
+ ctx.restore();
+
+}
+
+function startGame(){
+
+ reset();
+
+ $("overlay").style.display="none";
+
+ running=true;
+
+ lastTime=performance.now();
+
+ requestAnimationFrame(update);
+
+}
+
+$("start").onclick=startGame;
+
+$("attack").onpointerdown=e=>{e.preventDefault();attack()};
+
+$("blast").onpointerdown=e=>{e.preventDefault();blast()};
+
+$("dash").onpointerdown=e=>{e.preventDefault();dash()};
+
+addEventListener("keydown",e=>{
+
+ keys[e.key.toLowerCase()]=true;
+
+ if(e.key==="Shift")dash();
+
+ if(e.key.toLowerCase()==="e")blast();
+
+ if(e.key===" ")attack();
+
+});
+
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+canvas.addEventListener("pointermove",e=>{
+
+ let r=canvas.getBoundingClientRect();
+
+ mouse.x=(e.clientX-r.left)*devicePixelRatio;
+
+ mouse.y=(e.clientY-r.top)*devicePixelRatio;
+
+});
+
+canvas.addEventListener("pointerdown",e=>{
+
+ if(e.pointerType==="mouse"&&running)attack();
+
+});
+
+const stick=$("stick"),knob=$("knob");
+
+let stickActive=false;
+
+function stickMove(e){
+
+ let r=stick.getBoundingClientRect();
+
+ let x=e.clientX-(r.left+r.width/2);
+
+ let y=e.clientY-(r.top+r.height/2);
+
+ let max=r.width*.35;
+
+ let d=Math.hypot(x,y);
+
+ if(d>max){x=x/d*max;y=y/d*max}
+
+ joystick.x=x/max;
+
+ joystick.y=y/max;
+
+ knob.style.transform=translate(${x}px,${y}px);
+
+}
+
+stick.addEventListener("pointerdown",e=>{
+
+ stickActive=true;
+
+ stick.setPointerCapture(e.pointerId);
+
+ stickMove(e);
+
+});
+
+stick.addEventListener("pointermove",e=>{
+
+ if(stickActive)stickMove(e);
+
+});
+
+function stopStick(){
+
+ stickActive=false;
+
+ joystick.x=0;joystick.y=0;
+
+ knob.style.transform="translate(0,0)";
+
+}
+
+stick.addEventListener("pointerup",stopStick);
+
+stick.addEventListener("pointercancel",stopStick);
+
+mouse.x=innerWidth*devicePixelRatio/2;
+
+mouse.y=innerHeight*devicePixelRatio/2;
+
+drawArena();
+
+</script>
+
+</body>
+
+</html>
